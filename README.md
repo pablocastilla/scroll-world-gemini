@@ -32,6 +32,7 @@ As the visitor scrolls, a pre-rendered camera glides continuously from scene to 
 | **Seam Precision** | Raw I2V landing (`~21–27 dB` PSNR) masked by CSS crossfade | **Colab GPU `DISOpticalFlow` + CUDA `grid_sample` morphing (`>40–44 dB` PSNR)** + visual `8×` diff Seam Audit sheets |
 | **Poster → Video Takeover** | Raw still (`~23–25 dB` drift vs. video frame 0) | **Frequency-separated 2K Retina WebP fusion (`>42 dB` match to post-codec frame 0)** + **5-tap AMD FidelityFX CAS** |
 | **World Architectures** | 3 modes (sequential `A` suffers style drift; parallel `B` is islands-only) | **4 modes**, adding **Architecture `C`: 100% Parallel Full-Bleed Portal / Macro Walkthroughs** |
+| **Story-Driven Pacing** | Fixed clip durations & uniform dive pattern | **Variable `N` scenes (`2..15+`), per-scene/per-connector `duration` (`4s..10s`), mixed camera verbs, & `mode: "still"` 2K pause beats** |
 | **Mobile Memory & Touch UX** | Greedy `Blob` loader (never revokes `objectURL`s) | **Bounded `Blob` sliding window (`ci ± 2`)** + `URL.revokeObjectURL` + `100dvh` non-trapping `touch-action: pan-y` cards |
 | **OS & Script Portability** | macOS/bash 3.2 shell snippets | Cross-platform **Python 3 orchestrators** (Windows, macOS, Linux) with idempotent resume & `finally: colab stop` |
 

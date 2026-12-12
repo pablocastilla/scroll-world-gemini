@@ -54,8 +54,13 @@ Produces a high-resolution landing page where **scroll drives a pre-rendered cam
 
 If the user gives you an existing webpage or script ("use this page as the script"), extract the story beats, palette, and copy directly and only ask genuinely undecided high-impact choices. Otherwise cover:
 
-1. **Subject & Narrative Beats (ask openly in prose, never a fabricated industry multiple-choice):**
-   - What is the brand, product, or story? Propose **5–7 ordered scenes** derived from their value chain or narrative arc. (Strip mini-games or cluttered widgets — let the continuous 3D camera flight and crisp editorial typography carry the awe.)
+1. **Subject & Variable Narrative Beats (ask openly in prose, never a fabricated industry multiple-choice):**
+   - What is the brand, product, or story? Derive **`N` ordered scenes (`N >= 2` — e.g. 3–4 for a punchy product launch, 5–7 for a brand journey, 8–12 for an epic chronicle)** straight from the story's dramatic structure.
+   - **Dives & beats are variable — shape each scene to its narrative role:**
+     - Vary **clip duration per beat** (`"duration": "4s"` for brisk transitions, `"6s"` standard, `"8s"`–`"10s"` for rich hero reveals or climaxes — supported per scene and per connector in `scroll_world_spec.json`).
+     - Vary **camera choreography per beat** (not every dive has to "descend and open a roof" — mix *macro push-ins*, *half-orbits*, *low lateral tracks*, *crane-up scale reveals*, *portal pass-throughs*, and *cutaway roof reveals* as each chapter demands).
+     - Vary **scroll distance & dwell** (`scroll: 0.9..2.2`, `linger: 0.0..0.6`) — or even set `"mode": "still"` (`clip: null`) on a contemplative manifesto/quote beat so incoming/outgoing flights lock directly onto its razor-sharp 2K poster (`>42 dB` PSNR) with zero video generation spent on a static beat!
+     - Strip mini-games or cluttered widgets — let the continuous 3D camera flight and crisp editorial typography carry the awe.
 2. **World & Camera Architecture — ALWAYS match to the concept (4 modes):**
    Present the options by feel (details in `references/prompts.md`):
    - **`C` — Parallel Full-Bleed Portal / Macro Walkthrough *(Recommended for photoreal, luxury, architecture, hardware/Apple-style, or Powers-of-Ten scale journeys)*:**

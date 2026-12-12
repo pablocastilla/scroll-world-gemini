@@ -31,6 +31,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -389,6 +390,7 @@ def master_chain_variant(
     project_title: str,
     n_scenes: int,
     has_connectors: bool,
+    still_only_set: set[int],
     variant_label: str,
     suffix: str,
     vid_w: int,
@@ -410,10 +412,10 @@ def master_chain_variant(
     ffprobe_bin: str = "ffprobe",
 ) -> dict[str, Any]:
     print(f"\n============================================================", flush=True)
-    print(f"MASTERING {variant_label.upper()} ({vid_w}x{vid_h} CRF={crf} GOP={gop} | connectors={has_connectors})", flush=True)
+    print(f"MASTERING {variant_label.upper()} (N={n_scenes} | {vid_w}x{vid_h} CRF={crf} GOP={gop} | connectors={has_connectors})", flush=True)
     print(f"============================================================", flush=True)
 
-    dive_frames_list: list[np.ndarray] = []
+    dive_frames_list: list[np.ndarray | None] = []
     dive_fps_list: list[str] = []
     still_2k_list: list[np.ndarray] = []
     still_vid_list: list[np.ndarray] = []
@@ -424,6 +426,14 @@ def master_chain_variant(
             dtype=np.uint8,
         )
         still_vid = gpu_resize_and_cas(still_2k[None, ...], vid_w, vid_h, 0.0, device, batch_size=1)[0]
+        still_2k_list.append(still_2k)
+        still_vid_list.append(still_vid)
+
+        if i in still_only_set:
+            dive_frames_list.append(None)
+            dive_fps_list.append("24/1")
+            continue
+
         raw_frames, fps = decode_video_rgb(dives_dir / f"dive_{i}{suffix}.mp4", ffmpeg_bin=ffmpeg_bin, ffprobe_bin=ffprobe_bin)
         master_frames = gpu_resize_and_cas(raw_frames, vid_w, vid_h, cas_strength, device)
 
@@ -431,8 +441,6 @@ def master_chain_variant(
         if compute_psnr_arrays(still_vid, master_frames[0]) >= 20.0 and k_dive >= 3:
             master_frames[:k_dive] = optical_flow_seam_lock_window(still_vid, master_frames[:k_dive], device)
 
-        still_2k_list.append(still_2k)
-        still_vid_list.append(still_vid)
         dive_frames_list.append(master_frames)
         dive_fps_list.append(fps)
 
@@ -442,11 +450,20 @@ def master_chain_variant(
     seam_scores: dict[str, dict[str, float]] = {}
     audit_rows: list[tuple[str, np.ndarray, str, np.ndarray, float]] = []
 
-    # Encode dives (if no connectors, lock dive_i tail directly to encoded dive_{i+1}[0] in reverse-compatible pass!)
+    # Encode dives (or static 2K posters for still-only beats)
     if has_connectors:
         for i in range(n_scenes):
-            dive_out = out_dir / f"dive_{i}{suffix}.mp4"
             poster_out = out_dir / f"poster_{i}{suffix}.webp"
+            if i in still_only_set or dive_frames_list[i] is None:
+                p_psnr = build_locked_2k_poster(still_2k_list[i], still_vid_list[i], poster_w, poster_h, webp_q, poster_out, device)
+                webp_at_vid = np.asarray(Image.open(poster_out).convert("RGB").resize((vid_w, vid_h), Image.Resampling.LANCZOS), dtype=np.uint8)
+                decoded_dive_first[i] = webp_at_vid
+                decoded_dive_last[i] = webp_at_vid
+                poster_psnrs[f"poster_{i}{suffix}[still_only]"] = round(p_psnr, 2)
+                print(f"  [STILL {i}] {poster_out.name} (2K static beat, no dive MP4) | PSNR = {p_psnr:.2f} dB", flush=True)
+                continue
+
+            dive_out = out_dir / f"dive_{i}{suffix}.mp4"
             encode_video_rgb(dive_frames_list[i], dive_fps_list[i], dive_out, crf, gop, True, ffmpeg_bin=ffmpeg_bin)
             d_first, d_last, nf = decode_boundary_frames_rgb(dive_out, ffmpeg_bin=ffmpeg_bin, ffprobe_bin=ffprobe_bin)
             decoded_dive_first[i] = d_first
@@ -492,6 +509,14 @@ def master_chain_variant(
     else:
         # Connector-less Architectures (C, A, A2): encode backwards so dive_i[-K:] locks onto exact post-codec dive_{i+1}[0]!
         for i in range(n_scenes - 1, -1, -1):
+            if i in still_only_set or dive_frames_list[i] is None:
+                poster_out = out_dir / f"poster_{i}{suffix}.webp"
+                build_locked_2k_poster(still_2k_list[i], still_vid_list[i], poster_w, poster_h, webp_q, poster_out, device)
+                webp_at_vid = np.asarray(Image.open(poster_out).convert("RGB").resize((vid_w, vid_h), Image.Resampling.LANCZOS), dtype=np.uint8)
+                decoded_dive_first[i] = webp_at_vid
+                decoded_dive_last[i] = webp_at_vid
+                continue
+
             mf = dive_frames_list[i]
             raw_tail_psnr = 100.0
             if i < n_scenes - 1:
@@ -518,6 +543,10 @@ def master_chain_variant(
                 }
 
         for i in range(n_scenes):
+            if i in still_only_set:
+                poster_psnrs[f"poster_{i}{suffix}[still_only]"] = 100.0
+                print(f"  [STILL {i}] poster_{i}{suffix}.webp (2K static beat)", flush=True)
+                continue
             poster_out = out_dir / f"poster_{i}{suffix}.webp"
             d_first = decoded_dive_first[i]
             p_psnr = build_locked_2k_poster(still_2k_list[i], d_first, poster_w, poster_h, webp_q, poster_out, device)
@@ -526,7 +555,7 @@ def master_chain_variant(
             audit_rows.append((f"poster_{i}{suffix}.webp", webp_at_vid, f"dive_{i}{suffix}.mp4 [0]", d_first, p_psnr))
             if i < n_scenes - 1:
                 p_end = seam_scores[f"seam_{i}_dive{i}_to_dive{i + 1}"]["mastered_psnr_db"]
-                audit_rows.append((f"dive_{i}{suffix}.mp4 [END]", decoded_dive_last[i], f"dive_{i + 1}{suffix}.mp4 [0]", decoded_dive_first[i + 1], p_end))
+                audit_rows.append((f"dive_{i}{suffix}.mp4 [END]", decoded_dive_last[i], f"scene_{i + 1}{suffix} [0]", decoded_dive_first[i + 1], p_end))
                 print(f"  [LEG {i}] dive_{i}{suffix}.mp4 | Poster PSNR={p_psnr:.2f} dB | Seam->{i+1} PSNR={p_end:.2f} dB", flush=True)
             else:
                 print(f"  [LEG {i}] dive_{i}{suffix}.mp4 | Poster PSNR={p_psnr:.2f} dB", flush=True)
@@ -577,9 +606,11 @@ def execute_mastering_worker(
     dives_dir = work_root / "dives_raw"
     conns_dir = work_root / "connectors_raw"
 
-    n_scenes = int(meta.get("scene_count") or len(list(dives_dir.glob("dive_[0-9]*.mp4"))))
+    desktop_stills_count = sum(1 for p in stills_dir.iterdir() if re.match(r"^still_\d+\.png$", p.name))
+    n_scenes = int(meta.get("scene_count") or desktop_stills_count)
+    still_only_set = set(int(x) for x in (meta.get("still_only_indices") or []))
     has_connectors = bool(meta["has_connectors"]) if "has_connectors" in meta else (conns_dir / "conn_0.mp4").is_file()
-    include_mobile = bool(meta["include_mobile"]) if "include_mobile" in meta else (dives_dir / "dive_0-m.mp4").is_file()
+    include_mobile = bool(meta["include_mobile"]) if "include_mobile" in meta else (stills_dir / "still_0-m.png").is_file()
     project_title = meta.get("project", "SCROLL-WORLD-GEMINI")
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -587,6 +618,7 @@ def execute_mastering_worker(
         project_title=project_title,
         n_scenes=n_scenes,
         has_connectors=has_connectors,
+        still_only_set=still_only_set,
         variant_label="desktop_16x9",
         suffix="",
         vid_w=1920,
@@ -614,6 +646,7 @@ def execute_mastering_worker(
             project_title=project_title,
             n_scenes=n_scenes,
             has_connectors=has_connectors,
+            still_only_set=still_only_set,
             variant_label="mobile_9x16",
             suffix="-m",
             vid_w=720,
@@ -696,21 +729,31 @@ def load_chain_meta(work_dir: Path, spec_path: str | None, no_mobile_flag: bool)
     elif spec_path and os.path.isfile(spec_path):
         spec = json.load(open(spec_path, "r", encoding="utf-8"))
         arch = (spec.get("architecture") or "B").upper()
+        scenes = sorted(spec.get("scenes", []), key=lambda x: int(x.get("index", 0)))
+        still_only = [
+            i for i, sc in enumerate(scenes)
+            if str(sc.get("mode", "")).strip().lower() in ("still", "static", "poster")
+            or sc.get("dive") is False or sc.get("skipDive") is True
+        ]
         meta = {
             "project": spec.get("project", "scroll-world-gemini"),
             "architecture": arch,
-            "scene_count": len(spec.get("scenes", [])),
+            "scene_count": len(scenes),
             "has_connectors": arch == "B",
             "include_mobile": bool(spec.get("mobile", True)),
+            "still_only_indices": still_only,
         }
     else:
-        dives = sorted((work_dir / "dives_raw").glob("dive_[0-9].mp4"))
+        stills = [p for p in (work_dir / "stills_norm").iterdir() if re.match(r"^still_\d+\.png$", p.name)]
+        n_sc = len(stills)
+        still_only = [i for i in range(n_sc) if not (work_dir / "dives_raw" / f"dive_{i}.mp4").is_file()]
         meta = {
             "project": "scroll-world-gemini",
             "architecture": "B" if (work_dir / "connectors_raw" / "conn_0.mp4").is_file() else "C",
-            "scene_count": len(dives),
+            "scene_count": n_sc,
             "has_connectors": (work_dir / "connectors_raw" / "conn_0.mp4").is_file(),
-            "include_mobile": (work_dir / "dives_raw" / "dive_0-m.mp4").is_file(),
+            "include_mobile": (work_dir / "stills_norm" / "still_0-m.png").is_file(),
+            "still_only_indices": still_only,
         }
     if no_mobile_flag:
         meta["include_mobile"] = False
@@ -719,13 +762,20 @@ def load_chain_meta(work_dir: Path, spec_path: str | None, no_mobile_flag: bool)
     return meta
 
 
-def expected_raw_inputs(work_dir: Path, n_scenes: int, has_connectors: bool, include_mobile: bool) -> list[tuple[Path, str]]:
+def expected_raw_inputs(
+    work_dir: Path,
+    n_scenes: int,
+    has_connectors: bool,
+    include_mobile: bool,
+    still_only_set: set[int],
+) -> list[tuple[Path, str]]:
     items: list[tuple[Path, str]] = [(work_dir / "chain_meta.json", "chain_meta.json")]
     suffixes = [""] + (["-m"] if include_mobile else [])
     for i in range(n_scenes):
         for sfx in suffixes:
             items.append((work_dir / "stills_norm" / f"still_{i}{sfx}.png", f"stills_norm/still_{i}{sfx}.png"))
-            items.append((work_dir / "dives_raw" / f"dive_{i}{sfx}.mp4", f"dives_raw/dive_{i}{sfx}.mp4"))
+            if i not in still_only_set:
+                items.append((work_dir / "dives_raw" / f"dive_{i}{sfx}.mp4", f"dives_raw/dive_{i}{sfx}.mp4"))
     if has_connectors:
         for i in range(n_scenes - 1):
             for sfx in suffixes:
@@ -733,7 +783,14 @@ def expected_raw_inputs(work_dir: Path, n_scenes: int, has_connectors: bool, inc
     return items
 
 
-def verify_local_assets(out_dir: Path, ffprobe_bin: str, n_scenes: int, has_connectors: bool, include_mobile: bool) -> None:
+def verify_local_assets(
+    out_dir: Path,
+    ffprobe_bin: str,
+    n_scenes: int,
+    has_connectors: bool,
+    include_mobile: bool,
+    still_only_set: set[int],
+) -> None:
     manifest_p = out_dir / "manifest.json"
     if not manifest_p.is_file():
         raise RuntimeError(f"Missing manifest.json in {out_dir}")
@@ -746,11 +803,13 @@ def verify_local_assets(out_dir: Path, ffprobe_bin: str, n_scenes: int, has_conn
 
     exp: dict[str, tuple[str, int, int]] = {}
     for i in range(n_scenes):
-        exp[f"dive_{i}.mp4"] = ("video", 1920, 1080)
         exp[f"poster_{i}.webp"] = ("image", 2560, 1440)
+        if i not in still_only_set:
+            exp[f"dive_{i}.mp4"] = ("video", 1920, 1080)
         if include_mobile:
-            exp[f"dive_{i}-m.mp4"] = ("video", 720, 1280)
             exp[f"poster_{i}-m.webp"] = ("image", 1080, 1920)
+            if i not in still_only_set:
+                exp[f"dive_{i}-m.mp4"] = ("video", 720, 1280)
     if has_connectors:
         for i in range(n_scenes - 1):
             exp[f"conn_{i}.mp4"] = ("video", 1920, 1080)
@@ -801,8 +860,9 @@ def run_local_orchestrator(args: argparse.Namespace) -> None:
     n_scenes = int(meta["scene_count"])
     has_connectors = bool(meta["has_connectors"])
     include_mobile = bool(meta["include_mobile"])
+    still_only_set = set(int(x) for x in (meta.get("still_only_indices") or []))
 
-    raw_items = expected_raw_inputs(work_dir, n_scenes, has_connectors, include_mobile)
+    raw_items = expected_raw_inputs(work_dir, n_scenes, has_connectors, include_mobile, still_only_set)
     missing = [str(p) for p, _ in raw_items if not p.is_file()]
     if missing:
         raise FileNotFoundError(f"Refusing to start mastering — {len(missing)} raw inputs missing (first 5: {missing[:5]})")
@@ -810,7 +870,7 @@ def run_local_orchestrator(args: argparse.Namespace) -> None:
     if args.local:
         ffmpeg_bin = resolve_binary(args.ffmpeg_bin, "FFMPEG_BIN", ["ffmpeg", "ffmpeg.exe"], [])
         execute_mastering_worker(work_dir, out_dir, require_cuda=False, ffmpeg_bin=ffmpeg_bin, ffprobe_bin=ffprobe_bin)
-        verify_local_assets(out_dir, ffprobe_bin, n_scenes, has_connectors, include_mobile)
+        verify_local_assets(out_dir, ffprobe_bin, n_scenes, has_connectors, include_mobile, still_only_set)
         return
 
     colab_bin = resolve_binary(args.colab_bin, "COLAB_BIN", ["colab", "colab.exe"], default_colab_candidates())
@@ -878,7 +938,7 @@ def run_local_orchestrator(args: argparse.Namespace) -> None:
         except TypeError:
             tf.extractall(out_dir)
 
-    verify_local_assets(out_dir, ffprobe_bin, n_scenes, has_connectors, include_mobile)
+    verify_local_assets(out_dir, ffprobe_bin, n_scenes, has_connectors, include_mobile, still_only_set)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:

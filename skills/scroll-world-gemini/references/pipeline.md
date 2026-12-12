@@ -19,6 +19,9 @@ Unlike shell-only bash scripts, `scroll-world-gemini` ships two cross-platform, 
       "index": 0,
       "id": "facade",
       "accent": "#F2B857",
+      "duration": "8s",
+      "scroll": 1.8,
+      "linger": 0.5,
       "stillPromptDesktop": "<stylePreambleDesktop> Subject: ...",
       "stillPromptMobile": "<stylePreambleMobile> Subject: ...",
       "divePromptDesktop": "Use the first image as the exact starting frame...",
@@ -26,8 +29,20 @@ Unlike shell-only bash scripts, `scroll-world-gemini` ships two cross-platform, 
     },
     {
       "index": 1,
+      "id": "manifesto-pause",
+      "mode": "still",
+      "accent": "#C9D6DF",
+      "scroll": 1.1,
+      "stillPromptDesktop": "<stylePreambleDesktop> Subject: ...",
+      "stillPromptMobile": "<stylePreambleMobile> Subject: ..."
+    },
+    {
+      "index": 2,
       "id": "atelier",
       "accent": "#58C7D8",
+      "duration": "6s",
+      "scroll": 1.5,
+      "linger": 0.4,
       "stillPromptDesktop": "<stylePreambleDesktop> Subject: ...",
       "stillPromptMobile": "<stylePreambleMobile> Subject: ...",
       "divePromptDesktop": "Use this image as the exact starting frame...",
@@ -38,7 +53,8 @@ Unlike shell-only bash scripts, `scroll-world-gemini` ships two cross-platform, 
     {
       "index": 0,
       "from": "facade",
-      "to": "atelier",
+      "to": "manifesto-pause",
+      "duration": "5s",
       "connectorPromptDesktop": "Required ONLY when architecture == 'B'...",
       "connectorPromptMobile": "Required ONLY when architecture == 'B'..."
     }
@@ -48,8 +64,12 @@ Unlike shell-only bash scripts, `scroll-world-gemini` ships two cross-platform, 
 
 - **`architecture`:**
   - `"C"` *(Parallel Full-Bleed Portal / Macro Walkthrough)*: `connectors` may be omitted (`[]`). Scene `i` (`0 .. N-2`) glides forward from `still_i` into `still_{i+1}` (`-i still_i -i still_{i+1}`) in parallel; Scene `N-1` renders a single-frame finale dwell (`-i still_{N-1}`).
-  - `"B"` *(Archipelago Diorama Fly-Through)*: Requires `N` scenes and `N-1` `connectors`.
+  - `"B"` *(Archipelago Diorama Fly-Through)*: Requires `N` scenes (`N >= 2`, any count!) and `N-1` `connectors`.
   - `"A"` / `"A2"` *(Sequential Continuous Walkthrough / Locked Isometric Map)*: `connectors` omitted (`[]`). Scene `0` starts from `still_0`; Scene `i > 0` starts from `dive_{i-1}_last.png`.
+- **Variable Per-Scene & Per-Connector Controls:**
+  - **`N` scenes (`2` to `15+`):** Never force a rigid scene count — let the story dictate 3 acts or 10 acts.
+  - **`duration` (per scene or per connector):** Override clip length per beat (`"4s"`, `"5s"`, `"6s"`, `"8s"`, `"10s"`) to give hero reveals room to breathe while keeping transit hops snappy.
+  - **`mode: "still"` (or `"dive": false`):** Marks a quiet contemplative beat that holds on its razor-sharp `2K` `.webp` poster without generating a `dive_i.mp4`. Neighboring connectors/legs automatically lock (`>42 dB` PSNR) directly onto that scene's `2K` poster!
 
 ---
 

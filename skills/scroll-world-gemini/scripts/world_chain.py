@@ -518,6 +518,23 @@ def pick_field(obj: dict[str, Any], *keys: str) -> str:
     raise KeyError(f"Missing required prompt field (tried {keys}) in keys={list(obj.keys())}")
 
 
+def is_still_only_scene(sc: dict[str, Any]) -> bool:
+    """Returns True when a story beat intentionally holds on its 2K still without a dive video."""
+    if str(sc.get("mode", "")).strip().lower() in ("still", "static", "poster"):
+        return True
+    if sc.get("dive") is False or sc.get("skipDive") is True:
+        return True
+    return False
+
+
+def resolve_duration(item: dict[str, Any], spec_default: str | None, cli_default: str) -> str:
+    raw = item.get("duration") or spec_default or cli_default
+    s = str(raw).strip()
+    if s.isdigit():
+        return f"{s}s"
+    return s
+
+
 def run_dual_conditioned_with_gate(
     gemini_bin: str,
     ffmpeg_bin: str,
@@ -602,6 +619,9 @@ def run_pipeline(args: argparse.Namespace) -> None:
 
     bg_hex = spec.get("backgroundHex") or spec.get("background") or "#080A0F"
     bg_rgb = parse_hex_rgb(bg_hex, (8, 10, 15))
+    spec_dive_dur = spec.get("diveDuration")
+    spec_conn_dur = spec.get("connDuration")
+    still_only_indices = [idx for idx, sc in enumerate(scenes) if is_still_only_scene(sc)]
 
     chain_meta = {
         "project": spec.get("project", "scroll-world-gemini"),
@@ -609,6 +629,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
         "scene_count": n_scenes,
         "has_connectors": arch == "B",
         "include_mobile": include_mobile,
+        "still_only_indices": still_only_indices,
         "background_hex": bg_hex,
     }
     with open(work_dir / "chain_meta.json", "w", encoding="utf-8") as f:
@@ -655,6 +676,10 @@ def run_pipeline(args: argparse.Namespace) -> None:
             portal_jobs = []
             finale_jobs = []
             for idx, sc in enumerate(scenes):
+                if idx in still_only_indices:
+                    print(f"  [STILL BEAT] Scene {idx} ({sc.get('id', idx)}) configured as 2K static rest beat.", flush=True)
+                    continue
+                clip_dur = resolve_duration(sc, spec_dive_dur, args.dive_duration)
                 for suffix, is_mob, aspect in variants:
                     s_curr = stills_i2v_dir / f"still_{idx}{suffix}.png"
                     out_mp4 = dives_dir / f"dive_{idx}{suffix}.mp4"
@@ -667,26 +692,26 @@ def run_pipeline(args: argparse.Namespace) -> None:
                     )
                     if idx < n_scenes - 1:
                         s_next = stills_i2v_dir / f"still_{idx + 1}{suffix}.png"
-                        portal_jobs.append((f"dive_{idx}{suffix}", ensure_dual_frame_prompt(raw_p, is_mob), [s_curr, s_next], out_mp4, aspect))
+                        portal_jobs.append((f"dive_{idx}{suffix}", ensure_dual_frame_prompt(raw_p, is_mob), [s_curr, s_next], out_mp4, aspect, clip_dur))
                     else:
-                        finale_jobs.append((f"dive_{idx}{suffix}", ensure_single_frame_prompt(raw_p, is_mob), [s_curr], out_mp4, aspect))
+                        finale_jobs.append((f"dive_{idx}{suffix}", ensure_single_frame_prompt(raw_p, is_mob), [s_curr], out_mp4, aspect, clip_dur))
 
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
                 futs = [
                     pool.submit(
                         run_dual_conditioned_with_gate,
                         gemini_bin, ffmpeg_bin, ffprobe_bin, frames_dir,
-                        jn, jp, ji, jo, ja, args.dive_duration, negotiator, args.model, args.retries, args.force,
+                        jn, jp, ji, jo, ja, jdur, negotiator, args.model, args.retries, args.force,
                     )
-                    for (jn, jp, ji, jo, ja) in portal_jobs
+                    for (jn, jp, ji, jo, ja, jdur) in portal_jobs
                 ]
                 futs.extend([
                     pool.submit(
                         run_gemini_video_job,
                         gemini_bin, ffprobe_bin,
-                        jn, jp, ji, jo, ja, args.dive_duration, negotiator, args.model, args.retries, args.force,
+                        jn, jp, ji, jo, ja, jdur, negotiator, args.model, args.retries, args.force,
                     )
-                    for (jn, jp, ji, jo, ja) in finale_jobs
+                    for (jn, jp, ji, jo, ja, jdur) in finale_jobs
                 ])
                 for fut in as_completed(futs):
                     fut.result()
@@ -696,6 +721,14 @@ def run_pipeline(args: argparse.Namespace) -> None:
         if args.phase in ("all", "dives"):
             print(f"\n--- Step 2 (Arch {arch}): Sequential Continuous Forward Chain ---", flush=True)
             for idx, sc in enumerate(scenes):
+                if idx in still_only_indices:
+                    for suffix, _, _ in variants:
+                        src_img = stills_i2v_dir / f"still_{0}{suffix}.png" if idx == 0 else frames_dir / f"dive_{idx - 1}{suffix}_last.png"
+                        shutil.copy2(src_img, frames_dir / f"dive_{idx}{suffix}_first.png")
+                        shutil.copy2(src_img, frames_dir / f"dive_{idx}{suffix}_last.png")
+                    print(f"  [STILL BEAT] Scene {idx} ({sc.get('id', idx)}) holds on static frame.", flush=True)
+                    continue
+                clip_dur = resolve_duration(sc, spec_dive_dur, args.dive_duration)
                 step_jobs = []
                 for suffix, is_mob, aspect in variants:
                     if idx == 0:
@@ -712,25 +745,24 @@ def run_pipeline(args: argparse.Namespace) -> None:
                     )
                     if arch == "A2" and "same high isometric angle" not in raw_p.lower():
                         raw_p += " The camera keeps the exact same high isometric angle throughout — zero rotation, zero orbit, zero tilt."
-                    step_jobs.append((suffix, f"dive_{idx}{suffix}", ensure_single_frame_prompt(raw_p, is_mob), [start_img], out_mp4, aspect))
+                    step_jobs.append((suffix, f"dive_{idx}{suffix}", ensure_single_frame_prompt(raw_p, is_mob), [start_img], out_mp4, aspect, clip_dur))
 
                 with ThreadPoolExecutor(max_workers=len(step_jobs)) as pool:
                     futs = [
                         pool.submit(
                             run_gemini_video_job,
                             gemini_bin, ffprobe_bin,
-                            jn, jp, ji, jo, ja, args.dive_duration, negotiator, args.model, args.retries, args.force,
+                            jn, jp, ji, jo, ja, jdur, negotiator, args.model, args.retries, args.force,
                         )
-                        for (_, jn, jp, ji, jo, ja) in step_jobs
+                        for (_, jn, jp, ji, jo, ja, jdur) in step_jobs
                     ]
                     for fut in as_completed(futs):
                         fut.result()
 
-                for suffix, jn, _, _, jo, _ in step_jobs:
+                for suffix, jn, _, _, jo, _, _ in step_jobs:
                     first_png = frames_dir / f"{jn}_first.png"
                     last_png = frames_dir / f"{jn}_last.png"
                     extract_exact_first_last(ffmpeg_bin, ffprobe_bin, jo, first_png, last_png)
-                    # Copy actual first frame of leg i (i > 0) as its poster reference for Colab mastering
                     if idx > 0:
                         poster_size = (1080, 1920) if suffix == "-m" else (2560, 1440)
                         Image.open(first_png).convert("RGB").resize(poster_size, Image.Resampling.LANCZOS).save(
@@ -743,6 +775,10 @@ def run_pipeline(args: argparse.Namespace) -> None:
             print(f"\n--- Step 2 (Arch B): Generating Parallel Scene Dives ---", flush=True)
             dive_jobs = []
             for idx, sc in enumerate(scenes):
+                if idx in still_only_indices:
+                    print(f"  [STILL BEAT] Scene {idx} ({sc.get('id', idx)}) configured as 2K static rest beat (no dive MP4).", flush=True)
+                    continue
+                clip_dur = resolve_duration(sc, spec_dive_dur, args.dive_duration)
                 for suffix, is_mob, aspect in variants:
                     s_img = stills_i2v_dir / f"still_{idx}{suffix}.png"
                     raw_p = pick_field(
@@ -757,36 +793,44 @@ def run_pipeline(args: argparse.Namespace) -> None:
                         [s_img],
                         dives_dir / f"dive_{idx}{suffix}.mp4",
                         aspect,
+                        clip_dur,
                     ))
-            with ThreadPoolExecutor(max_workers=args.workers) as pool:
-                futs = [
-                    pool.submit(
-                        run_gemini_video_job,
-                        gemini_bin, ffprobe_bin,
-                        jn, jp, ji, jo, ja, args.dive_duration, negotiator, args.model, args.retries, args.force,
-                    )
-                    for (jn, jp, ji, jo, ja) in dive_jobs
-                ]
-                for fut in as_completed(futs):
-                    fut.result()
+            if dive_jobs:
+                with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                    futs = [
+                        pool.submit(
+                            run_gemini_video_job,
+                            gemini_bin, ffprobe_bin,
+                            jn, jp, ji, jo, ja, jdur, negotiator, args.model, args.retries, args.force,
+                        )
+                        for (jn, jp, ji, jo, ja, jdur) in dive_jobs
+                    ]
+                    for fut in as_completed(futs):
+                        fut.result()
 
         if args.phase in ("all", "frames", "connectors"):
             print(f"\n--- Step 3 (Arch B): Extracting ACTUAL Rendered Dive Boundary Frames ---", flush=True)
             for idx in range(n_scenes):
                 for suffix, _, _ in variants:
                     key = f"dive_{idx}{suffix}"
-                    extract_exact_first_last(
-                        ffmpeg_bin,
-                        ffprobe_bin,
-                        dives_dir / f"{key}.mp4",
-                        frames_dir / f"{key}_first.png",
-                        frames_dir / f"{key}_last.png",
-                    )
+                    if idx in still_only_indices:
+                        s_i2v = stills_i2v_dir / f"still_{idx}{suffix}.png"
+                        shutil.copy2(s_i2v, frames_dir / f"{key}_first.png")
+                        shutil.copy2(s_i2v, frames_dir / f"{key}_last.png")
+                    else:
+                        extract_exact_first_last(
+                            ffmpeg_bin,
+                            ffprobe_bin,
+                            dives_dir / f"{key}.mp4",
+                            frames_dir / f"{key}_first.png",
+                            frames_dir / f"{key}_last.png",
+                        )
 
         if args.phase in ("all", "connectors"):
             print(f"\n--- Step 4 (Arch B): Generating Frame-Locked Aerial Connectors ---", flush=True)
             conn_jobs = []
             for idx, conn_cfg in enumerate(connectors):
+                conn_dur = resolve_duration(conn_cfg, spec_conn_dur, args.conn_duration)
                 for suffix, is_mob, aspect in variants:
                     start_f = frames_dir / f"dive_{idx}{suffix}_last.png"
                     end_f = frames_dir / f"dive_{idx + 1}{suffix}_first.png"
@@ -802,15 +846,16 @@ def run_pipeline(args: argparse.Namespace) -> None:
                         [start_f, end_f],
                         conns_dir / f"conn_{idx}{suffix}.mp4",
                         aspect,
+                        conn_dur,
                     ))
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
                 futs = [
                     pool.submit(
                         run_dual_conditioned_with_gate,
                         gemini_bin, ffmpeg_bin, ffprobe_bin, frames_dir,
-                        jn, jp, ji, jo, ja, args.conn_duration, negotiator, args.model, args.retries, args.force,
+                        jn, jp, ji, jo, ja, jdur, negotiator, args.model, args.retries, args.force,
                     )
-                    for (jn, jp, ji, jo, ja) in conn_jobs
+                    for (jn, jp, ji, jo, ja, jdur) in conn_jobs
                 ]
                 for fut in as_completed(futs):
                     fut.result()
