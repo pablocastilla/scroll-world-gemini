@@ -45,7 +45,12 @@ function mountScrollWorld(container, config) {
   const DIVE_W = config.diveScroll || 1.45;
   const CONN_W = config.connScroll || 0.92;
   const CROSSFADE = config.crossfade != null ? config.crossfade : 0.08;
-  const MOBILE_WINDOW_RADIUS = config.mobileBlobRadius != null ? config.mobileBlobRadius : 2;
+  const MOBILE_WINDOW_RADIUS =
+    config.mobileBlobRadius != null
+      ? config.mobileBlobRadius
+      : config.maxMobileBlobs != null
+        ? Math.max(1, Math.floor((config.maxMobileBlobs - 1) / 2))
+        : 2;
   const N = SECTIONS.length;
   if (!N) return null;
 

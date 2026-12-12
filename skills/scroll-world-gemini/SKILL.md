@@ -99,9 +99,9 @@ Run `scripts/world_chain.py` (supports `--arch B|C|A|A2`, `--workers 3..4`, auto
 
 - **In Architecture `B` (Dives + Connectors):**
   1. Normalizes stills to exact `2560×1440` (`16:9`) and `1080×1920` (`9:16`) masters (`1920×1080` / `1080×1920` I2V inputs) without stretching.
-  2. Renders `N` dives (`dive_0 .. dive_{N-1}`) from the normalized stills in parallel.
-  3. Extracts `dive_i_first.png` (`frame 0`) and `dive_i_last.png` (`frame N-1`) from the **actual rendered dive MP4s**.
-  4. Renders `N-1` connectors (`conn_0 .. conn_{N-2}`) passing `-i dive_i_last.png -i dive_{i+1}_first.png`.
+  2. Renders active scene dives (`dive_0 .. dive_{N-1}`) in parallel using each scene's own `"duration"` (`"4s"`..`"10s"`, default `"6s"`), while skipping any scene marked `"mode": "still"` (`"dive": false`).
+  3. Extracts `dive_i_first.png` (`frame 0`) and `dive_i_last.png` (`frame N-1`) from the **actual rendered dive MP4s** (or uses the normalized still directly for `"mode": "still"` rest beats).
+  4. Renders `N-1` connectors (`conn_0 .. conn_{N-2}`) using each connector's `"duration"` (default `"5s"`), passing `-i dive_i_last.png -i dive_{i+1}_first.png`.
 - **In Architecture `C` (Parallel Full-Bleed Portal Walkthrough):**
   1. Normalizes the `N` full-bleed keyframes.
   2. Renders `N-1` continuous forward portal flights (`dive_0 .. dive_{N-2}`, plus optional hero dwell `dive_{N-1}`) **in parallel**, conditioning clip `i` on `-i still_i.png -i still_{i+1}.png` with forward-through-threshold motion prompts (`connectors: []` in the frontend config!).
@@ -160,6 +160,8 @@ mountScrollWorld(document.getElementById('world'), {
       body: 'A 720-tooth brass wheel sliced a beam across Paris rooftops.',
       tags: ['313,000 km/s', '720 teeth']
     },
+    // For a static 2K rest beat ("mode": "still"), omit clip / clipMobile (or pass null):
+    // { id: 'manifesto', label: 'II · Pause', still: '/assets/world/poster_1.webp', stillMobile: '/assets/world/poster_1-m.webp', clip: null, scroll: 1.1, accent: '#C9D6DF', title: '...' },
     // ...sections 1..N-1
   ],
   // Pass conn_0..conn_{N-2} for Arch B; pass [] for Arch A / A2 / C!

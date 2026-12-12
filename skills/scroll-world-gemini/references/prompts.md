@@ -80,5 +80,22 @@ Use the first image as the exact starting frame and the second image as the exac
 
 ### Mode `A` & `A2` — Sequential Forward Take (`-i prev_leg_last.png`, single image input)
 ```text
-Use this image as the exact starting frame (frame 0). Single continuous cinematic camera move, no cuts. Continue the same slow, steady forward glide without sudden acceleration. [MID-LEG MOVE, or for A2 Locked-Iso: "The camera keeps the exact same high isometric angle throughout with zero rotation, zero orbit, and zero tilt, gliding straight and level as the connected landscape slides smoothly past."] Advance into [SCENE i] revealing [FOCAL DETAILS]. In the final second, settle smoothly into a calm, steady forward drift toward [NEXT DIRECTION]. [STYLE_TAIL + PALETTE_HEXES]. Strictly no text, no letters, no numbers, no captions.
+Use this image as the exact starting frame (frame 0). Single continuous cinematic camera move, no cuts. Continue the same slow, steady forward glide without sudden acceleration. [MID-LEG MOVE, or for A2 Locked-Iso: "The camera keeps the exact same high isometric angle throughout with zero rotation, zero orbit, zero tilt, gliding straight and level as the connected landscape slides smoothly past."] Advance into [SCENE i] revealing [FOCAL DETAILS]. In the final second, settle smoothly into a calm, steady forward drift toward [NEXT DIRECTION]. [STYLE_TAIL + PALETTE_HEXES]. Strictly no text, no letters, no numbers, no captions.
 ```
+
+---
+
+## Variable Per-Beat Choreography & Pacing Library
+
+Not every scene in a story should have the same duration or camera move. Match each beat's `"duration"`, `"scroll"`, `"linger"`, and camera verb to its dramatic role:
+
+| Story Beat Role | Recommended `duration` | `scroll` / `linger` | Camera Verb Clause (swap into the middle of the dive/leg prompt) |
+|---|---|---|---|
+| **Opening Hero / Climax Reveal** | `"8s"` – `"10s"` | `scroll: 1.8`, `linger: 0.50` | *"sweeping down from a wide establishing view as the [roof / cupola / outer shell] opens gracefully to unveil [interior focal mechanism]"* |
+| **Intimate Craft / Macro Detail** | `"6s"` | `scroll: 1.5`, `linger: 0.42` | *"pushing in close along the optical axis toward [the craft detail / precision escapement] until micro-textures fill the frame, then settling calmly"* |
+| **Product / Sculpture Showcase** | `"6s"` – `"8s"` | `scroll: 1.6`, `linger: 0.45` | *"gliding in a smooth 90-degree half-orbit around [the hero object] with rich foreground parallax before settling cleanly"* |
+| **Process / Assembly / Industrial Line** | `"5s"` – `"6s"` | `scroll: 1.3`, `linger: 0.25` | *"tracking low and laterally alongside [the line / track / optical bench] as foreground elements slide smoothly past"* |
+| **Scale / Horizon Payoff** | `"6s"` – `"8s"` | `scroll: 1.7`, `linger: 0.45` | *"rising in a gentle crane-up arc to reveal the full breadth of [the landscape / orbital horizon] stretching beyond"* |
+| **Brisk Transit Beat** | `"4s"` – `"5s"` | `scroll: 0.95`, `linger: 0.10` | *"gliding briskly and cleanly straight through [the archway / corridor] without lingering"* |
+| **Contemplative Manifesto / Quote Pause** | *(`"mode": "still"` — 0 video cost)* | `scroll: 1.1`, `linger: 0.0` | *(No dive video generated — adjacent flights lock directly onto this scene's razor-sharp `2K` `.webp` poster at `>42 dB` PSNR!)* |
+
