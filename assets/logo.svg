@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="28" y1="24" x2="228" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111726"/>
+      <stop offset="100%" stop-color="#080A0F"/>
+    </linearGradient>
+    <linearGradient id="orbitGrad" x1="48" y1="64" x2="208" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2B857"/>
+      <stop offset="52%" stop-color="#58C7D8"/>
+      <stop offset="100%" stop-color="#4F8CFF"/>
+    </linearGradient>
+    <linearGradient id="sparkGrad" x1="100" y1="76" x2="156" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF4D6"/>
+      <stop offset="50%" stop-color="#F2B857"/>
+      <stop offset="100%" stop-color="#58C7D8"/>
+    </linearGradient>
+  </defs>
+  <!-- 10% safe outer margin: rounded badge inside 26..230 -->
+  <rect x="26" y="26" width="204" height="204" rx="46" fill="url(#bgGrad)" stroke="url(#orbitGrad)" stroke-width="6"/>
+  <!-- Isometric 3D world plinth ellipse -->
+  <ellipse cx="128" cy="166" rx="68" ry="26" stroke="#C89246" stroke-opacity="0.55" stroke-width="4" stroke-dasharray="8 6"/>
+  <ellipse cx="128" cy="166" rx="48" ry="17" fill="#182235" stroke="#58C7D8" stroke-opacity="0.7" stroke-width="3"/>
+  <!-- Continuous camera flight path -->
+  <path d="M58 148 C 78 92, 118 82, 128 124 C 138 166, 176 154, 198 98" stroke="url(#orbitGrad)" stroke-width="7" stroke-linecap="round"/>
+  <!-- Gemini 4-point star focal beacon -->
+  <path d="M128 66 C 131 92, 138 99, 164 102 C 138 105, 131 112, 128 138 C 125 112, 118 105, 92 102 C 118 99, 125 92, 128 66 Z" fill="url(#sparkGrad)"/>
+  <!-- Scroll wheel pill indicator at base -->
+  <rect x="117" y="188" width="22" height="30" rx="11" fill="#0B0F18" stroke="#F2B857" stroke-width="3"/>
+  <circle cx="128" cy="198" r="3.2" fill="#58C7D8"/>
+</svg>

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "scroll-world-gemini",
+  "description": "Uncut scroll-scrubbed 3D camera-flight landing pages powered by Gemini (Nano Banana 3 + Gemini Omni Flash) and Colab GPU optical-flow mastering.",
+  "owner": {
+    "name": "Pablo Castilla"
+  },
+  "plugins": [
+    {
+      "name": "scroll-world-gemini",
+      "source": "./",
+      "skills": ["./skills/scroll-world-gemini"],
+      "description": "Build a pixel-perfect scroll-scrubbed landing page where scroll drives a continuous uncut camera flight (full-bleed photoreal walkthroughs, parallel portal flights, Powers-of-Ten macro zooms, locked isometric landscapes, or floating 3D dioramas), generated with Nano Banana 3 + Gemini Omni video and mastered on Colab GPU (>40 dB PSNR seams) for desktop and native 9:16 mobile.",
+      "category": "design"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "scroll-world-gemini",
+  "description": "Turn any brand, product, or story into an uncut scroll-scrubbed 3D camera-flight landing page powered by Gemini (Nano Banana 3 + gemini-omni-1.2-flash) and Google Colab GPU optical-flow seam mastering (>40 dB PSNR) across 4 world architectures and native 9:16 mobile.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Pablo Castilla"
+  },
+  "homepage": "https://github.com/pablocastilla/scroll-world-gemini",
+  "license": "MIT",
+  "keywords": [
+    "gemini",
+    "nano-banana",
+    "colab",
+    "gpu",
+    "optical-flow",
+    "scroll-world",
+    "landing-page",
+    "scroll-scrubbing",
+    "diorama",
+    "walkthrough",
+    "antigravity"
+  ]
+}

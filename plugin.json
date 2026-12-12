@@ -1,0 +1,21 @@
+{
+  "name": "scroll-world-gemini",
+  "displayName": "Scroll World (Gemini + Colab GPU)",
+  "description": "Turn any brand, product, or narrative into an uncut, pixel-perfect 3D scroll-scrubbed camera-flight landing page using Nano Banana 3, Gemini Omni video, and Google Colab GPU optical-flow seam mastering (>40 dB PSNR) for desktop and native 9:16 mobile.",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Pablo Castilla",
+    "url": "https://github.com/pablocastilla"
+  },
+  "homepage": "https://github.com/pablocastilla/scroll-world-gemini",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pablocastilla/scroll-world-gemini.git"
+  },
+  "suggestedPrompts": [
+    "Build a photoreal full-bleed scroll-world landing page for our architecture studio",
+    "Turn this existing landing page into a 6-scene 3D scroll-world flight with native 9:16 mobile",
+    "Create a Powers-of-Ten macro zoom scroll-world into the inside of our hardware product"
+  ]
+}

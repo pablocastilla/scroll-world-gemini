@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" style="background:#080A0F;color:#F4F6FA;">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>BRAND — Scroll World</title>
+  <meta name="description" content="Scroll to fly through the world of BRAND." />
+  <link rel="preload" as="image" href="/assets/world/poster_0.webp" media="(min-width: 861px)" />
+  <link rel="preload" as="image" href="/assets/world/poster_0-m.webp" media="(max-width: 860px)" />
+</head>
+<body style="margin:0;background:#080A0F;color:#F4F6FA;">
+  <div id="top"></div>
+  <div id="world"></div>
+
+  <script src="scrub-engine.js"></script>
+  <script>
+    mountScrollWorld(document.getElementById('world'), {
+      brand: { name: 'BRAND', href: '#top' },
+      hint: 'Scroll to fly through',
+      diveScroll: 1.45,
+      connScroll: 0.92,
+      crossfade: 0.08,
+      sections: [
+        {
+          id: 'scene-0',
+          label: 'I · Origins',
+          year: 'Act I',
+          still: '/assets/world/poster_0.webp',
+          stillMobile: '/assets/world/poster_0-m.webp',
+          clip: '/assets/world/dive_0.mp4',
+          clipMobile: '/assets/world/dive_0-m.mp4',
+          scroll: 1.65,
+          linger: 0.45,
+          accent: '#F2B857',
+          eyebrow: 'Opening chapter',
+          title: 'The hero headline.',
+          body: 'Concise editorial narrative peaking as the camera settles mid-flight.',
+          tags: ['2K Retina', 'GPU Seam-Locked']
+        },
+        {
+          id: 'scene-1',
+          label: 'II · Finale',
+          year: 'Act II',
+          still: '/assets/world/poster_1.webp',
+          stillMobile: '/assets/world/poster_1-m.webp',
+          clip: '/assets/world/dive_1.mp4',
+          clipMobile: '/assets/world/dive_1-m.mp4',
+          scroll: 1.65,
+          linger: 0.45,
+          accent: '#58C7D8',
+          eyebrow: 'Destination',
+          title: 'One continuous uncut world.',
+          body: 'The final payoff scene holding the call to action.',
+          tags: ['>40 dB PSNR', 'Native 9:16 Mobile'],
+          cta: {
+            primary: { label: 'Get started', href: '#top' }
+          }
+        }
+      ],
+      // For Architecture B (Archipelago Dives + Connectors), list conn_0 .. conn_{N-2}.
+      // For Architecture C / A / A2 (Full-Bleed Walkthroughs), pass []!
+      connectors: ['/assets/world/conn_0.mp4'],
+      connectorsMobile: ['/assets/world/conn_0-m.mp4']
+    });
+  </script>
+</body>
+</html>

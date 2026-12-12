@@ -1,0 +1,21 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Scratch / Generated Media Assets
+work/
+world_work/
+*.tar
+*.mp4
+*.webm
+*.part.*
+colab_session*.json

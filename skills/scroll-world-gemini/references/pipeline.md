@@ -1,0 +1,133 @@
+# Gemini + Colab GPU Pipeline Reference
+
+Unlike shell-only bash scripts, `scroll-world-gemini` ships two cross-platform, resumable Python orchestrators in `scripts/` (`world_chain.py` and `colab_gpu_master.py`) driven by a single `scroll_world_spec.json`.
+
+---
+
+## 1. `scroll_world_spec.json` Schema
+
+```json
+{
+  "project": "Atelier Lumière — Precision Optics",
+  "architecture": "C",
+  "mobile": true,
+  "backgroundHex": "#080A0F",
+  "stylePreambleDesktop": "Byte-identical 16:9 preamble reused in every scene...",
+  "stylePreambleMobile": "Byte-identical 9:16 vertical preamble with bottom 34% card safe-zone...",
+  "scenes": [
+    {
+      "index": 0,
+      "id": "facade",
+      "accent": "#F2B857",
+      "stillPromptDesktop": "<stylePreambleDesktop> Subject: ...",
+      "stillPromptMobile": "<stylePreambleMobile> Subject: ...",
+      "divePromptDesktop": "Use the first image as the exact starting frame...",
+      "divePromptMobile": "Use the first image as the exact starting frame..."
+    },
+    {
+      "index": 1,
+      "id": "atelier",
+      "accent": "#58C7D8",
+      "stillPromptDesktop": "<stylePreambleDesktop> Subject: ...",
+      "stillPromptMobile": "<stylePreambleMobile> Subject: ...",
+      "divePromptDesktop": "Use this image as the exact starting frame...",
+      "divePromptMobile": "Use this image as the exact starting frame..."
+    }
+  ],
+  "connectors": [
+    {
+      "index": 0,
+      "from": "facade",
+      "to": "atelier",
+      "connectorPromptDesktop": "Required ONLY when architecture == 'B'...",
+      "connectorPromptMobile": "Required ONLY when architecture == 'B'..."
+    }
+  ]
+}
+```
+
+- **`architecture`:**
+  - `"C"` *(Parallel Full-Bleed Portal / Macro Walkthrough)*: `connectors` may be omitted (`[]`). Scene `i` (`0 .. N-2`) glides forward from `still_i` into `still_{i+1}` (`-i still_i -i still_{i+1}`) in parallel; Scene `N-1` renders a single-frame finale dwell (`-i still_{N-1}`).
+  - `"B"` *(Archipelago Diorama Fly-Through)*: Requires `N` scenes and `N-1` `connectors`.
+  - `"A"` / `"A2"` *(Sequential Continuous Walkthrough / Locked Isometric Map)*: `connectors` omitted (`[]`). Scene `0` starts from `still_0`; Scene `i > 0` starts from `dive_{i-1}_last.png`.
+
+---
+
+## 2. Generating Scene Stills (Nano Banana 3)
+
+### Option A — Antigravity `image-generator` Subagent (Recommended, Zero API Credits)
+Launch `N` parallel `image-generator` subagents (one per scene, generating both `scene_i_desktop` in `16:9` and `scene_i_mobile` in `9:16` so materials and geometry stay 100% twins). Save the resulting paths into `stills_map.json`:
+
+```json
+{
+  "desktop": ["/path/to/scene_0_desktop.jpg", "/path/to/scene_1_desktop.jpg"],
+  "mobile":  ["/path/to/scene_0_mobile.jpg",  "/path/to/scene_1_mobile.jpg"]
+}
+```
+
+*(Reminder: inside an Antigravity `/swarm`, only the Coordinator has `invoke_subagent` — workers write `scroll_world_spec.json`, Coordinator runs `image-generator` and passes `stills_map.json` back to the video/GPU worker.)*
+
+### Option B — Reproducible CLI Batch (`gemini-api image`)
+When running outside Antigravity or when explicit `2K`/`4K` CLI control is requested:
+
+```bash
+gemini-api image "$(jq -r '.scenes[0].stillPromptDesktop' scroll_world_spec.json)" \
+  --aspect-ratio 16:9 --image-size 2K --out ./stills/still_0.png
+
+gemini-api image "$(jq -r '.scenes[0].stillPromptMobile' scroll_world_spec.json)" \
+  --aspect-ratio 9:16 --image-size 2K --out ./stills/still_0-m.png
+```
+
+---
+
+## 3. Running the Gemini I2V Video Chain (`scripts/world_chain.py`)
+
+```bash
+# Desktop 16:9 + Native Mobile 9:16 (reads architecture from spec)
+python scripts/world_chain.py \
+  --spec pipeline/scroll_world_spec.json \
+  --stills-map stills_map.json \
+  --work-dir ./world_work \
+  --workers 4
+
+# Desktop-only build (skips 9:16 renders)
+python scripts/world_chain.py \
+  --spec pipeline/scroll_world_spec.json \
+  --stills-dir ./stills \
+  --work-dir ./world_work \
+  --no-mobile
+```
+
+Key features built into `world_chain.py`:
+- **Idempotent resume:** Skips any already-valid `.mp4` clip so interrupted runs resume cleanly without re-spending quota.
+- **Automatic `1080p -> 720p` negotiation:** Requests native `1080p` (`1920×1080` and `1080×1920`) from `gemini-omni-1.2-flash` and automatically falls back without burning a retry if an endpoint tier restricts resolution.
+- **Exact `select=eq(n\,N-1)` frame extraction + `<17.5 dB` outlier reroll:** Automatically measures raw endpoint PSNR on every dual-conditioned clip and rerolls once if an outlier generation drifted.
+
+---
+
+## 4. Colab GPU Optical-Flow Seam Locking & Mastering (`scripts/colab_gpu_master.py`)
+
+```bash
+# Master on an ephemeral Google Colab T4/L4 GPU via colab-cli
+python scripts/colab_gpu_master.py \
+  --spec pipeline/scroll_world_spec.json \
+  --work-dir ./world_work \
+  --out-dir ./public/assets/world \
+  --gpu T4
+
+# Fallback: run locally (uses local CUDA GPU if available, or CPU PyTorch)
+python scripts/colab_gpu_master.py \
+  --work-dir ./world_work \
+  --out-dir ./public/assets/world \
+  --local
+```
+
+### Output Contract in `--out-dir` (`public/assets/world/`)
+
+| File | Desktop (`16:9`) | Mobile (`9:16`, when enabled) | Encoding / Purpose |
+|---|---|---|---|
+| Posters | `poster_0..{N-1}.webp` (`2560×1440`, q=88) | `poster_0..{N-1}-m.webp` (`1080×1920`, q=86) | Frequency-fused 2K Retina WebP locked to `dive_i[0]` (`>42 dB`) |
+| Dives / Legs | `dive_0..{N-1}.mp4` (`1920×1080`) | `dive_0..{N-1}-m.mp4` (`720×1280`) | H.264 `yuv420p`, `-crf 18 -g 8` (desktop) / `-crf 21 -g 4` (mobile), `+faststart` |
+| Connectors *(Arch B)* | `conn_0..{N-2}.mp4` (`1920×1080`) | `conn_0..{N-2}-m.mp4` (`720×1280`) | Bidirectional optical-flow locked (`PSNR >= 40 dB` at both ends) |
+| Seam Audits | `seam_audit_desktop.png` | `seam_audit_mobile.png` | Visual 3-column (`Left | Right | 8× Diff Heatmap`) contact sheet |
+| Manifest | `manifest.json` | *(included)* | SHA-256 hashes, byte sizes, GPU telemetry, and per-seam PSNR scores |
