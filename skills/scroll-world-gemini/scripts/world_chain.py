@@ -80,6 +80,125 @@ def parse_hex_rgb(hex_color: str, fallback: tuple[int, int, int] = (8, 10, 15)) 
     return fallback
 
 
+# Official Gemini Omni 1.2 Flash output token rates ($12.00 / 1M output tokens)
+OMNI_1_2_TOKENS_PER_SEC: dict[str, int] = {
+    "360p": 1931,
+    "720p": 5792,
+    "1080p": 8688,
+    "4k": 17376,
+}
+OMNI_1_2_USD_PER_M_OUTPUT_TOKENS = 12.0
+
+
+def parse_duration_seconds(dur: Any, default: float = 6.0) -> float:
+    """Parse a duration value like '6s', '8', 6, or 8.0 into positive seconds."""
+    if dur is None:
+        return default
+    if isinstance(dur, (int, float)):
+        val = float(dur)
+        return val if val > 0 else default
+    s = str(dur).strip().lower().rstrip("s").strip()
+    try:
+        val = float(s)
+        return val if val > 0 else default
+    except ValueError:
+        return default
+
+
+def estimate_cost_usd(total_seconds: float, resolution: str) -> float:
+    """Estimate Gemini Omni 1.2 Flash video output USD cost for a target resolution."""
+    tok_per_sec = OMNI_1_2_TOKENS_PER_SEC.get(str(resolution).strip().lower(), 8688)
+    return total_seconds * tok_per_sec * (OMNI_1_2_USD_PER_M_OUTPUT_TOKENS / 1_000_000.0)
+
+
+def print_cost_estimate(
+    spec: dict[str, Any],
+    include_mobile: bool,
+    desktop_res: str,
+    mobile_res: str,
+    default_dive_dur: str,
+    default_conn_dur: str,
+) -> None:
+    """Print clip counts, durations, Free vs. Paid tier comparison, and selected USD estimate."""
+    arch = spec["architecture"]
+    scenes = spec["scenes"]
+    connectors = spec.get("connectors", [])
+    n_scenes = len(scenes)
+    spec_dive_dur = spec.get("diveDuration")
+    spec_conn_dur = spec.get("connDuration")
+
+    active_scenes = [sc for sc in scenes if not is_still_only_scene(sc)]
+    still_count = n_scenes - len(active_scenes)
+    dive_secs = sum(
+        parse_duration_seconds(resolve_duration(sc, spec_dive_dur, default_dive_dur), 6.0)
+        for sc in active_scenes
+    )
+
+    conn_clips_per_variant = len(connectors) if arch == "B" else 0
+    conn_secs = (
+        sum(
+            parse_duration_seconds(resolve_duration(c, spec_conn_dur, default_conn_dur), 5.0)
+            for c in connectors
+        )
+        if arch == "B"
+        else 0.0
+    )
+
+    desktop_clips = len(active_scenes) + conn_clips_per_variant
+    desktop_secs = dive_secs + conn_secs
+    mobile_clips = desktop_clips if include_mobile else 0
+    mobile_secs = desktop_secs if include_mobile else 0.0
+    total_clips = desktop_clips + mobile_clips
+    total_secs = desktop_secs + mobile_secs
+
+    selected_base_usd = estimate_cost_usd(desktop_secs, desktop_res) + (
+        estimate_cost_usd(mobile_secs, mobile_res) if include_mobile else 0.0
+    )
+    selected_headroom_usd = selected_base_usd * 1.15
+
+    print("=== SCROLL-WORLD-GEMINI COST ESTIMATE ===")
+    print(f"Project:       {spec.get('project', 'scroll-world-gemini')}")
+    print(f"Architecture:  {arch} | Scenes: {n_scenes} ({len(active_scenes)} video, {still_count} still-only)")
+    print(f"Desktop (16:9): {desktop_clips} clips / {desktop_secs:.1f}s @ {desktop_res}")
+    if include_mobile:
+        print(f"Mobile  (9:16): {mobile_clips} clips / {mobile_secs:.1f}s @ {mobile_res}")
+    else:
+        print("Mobile  (9:16): disabled (--no-mobile)")
+    print(f"Total Video:   {total_clips} clips / {total_secs:.1f}s")
+    print("")
+    print("Tier Comparison (Stills via Antigravity image-generator = $0 AI Studio):")
+    print("  [Free A]  $0.00 AI Studio — 2K Stills Only (\"mode\": \"still\" / CSS Ken Burns / 3D)")
+    print("  [Free B]  $0.00 AI Studio — Colab L4/A100 Open-Weights Video (uses Colab units; ~30-60m)")
+    for tier_label, res_key in (
+        ("Previz  ", "360p"),
+        ("Economy ", "720p"),
+        ("Flagship", "1080p"),
+        ("Ultra   ", "4k"),
+    ):
+        rate_s = estimate_cost_usd(1.0, res_key)
+        desk_usd = estimate_cost_usd(desktop_secs, res_key)
+        both_usd = estimate_cost_usd(desktop_secs * 2.0, res_key)
+        sel_secs = total_secs if include_mobile else desktop_secs
+        sel_usd = estimate_cost_usd(sel_secs, res_key)
+        print(
+            f"  [{tier_label}] {res_key:<5} (~${rate_s:.3f}/s) | "
+            f"Desktop-only: ~${desk_usd:.2f} | "
+            f"Desktop+Mobile: ~${both_usd:.2f} | "
+            f"Selected +15%: ~${sel_usd * 1.15:.2f}"
+        )
+    print("")
+    if total_clips == 0:
+        print("Selected Configuration: $0.00 AI Studio (all scenes are still-only)")
+    else:
+        res_desc = f"{desktop_res} desktop + {mobile_res} mobile" if include_mobile else f"{desktop_res} desktop-only"
+        print(
+            f"Selected Configuration ({res_desc}): "
+            f"{total_clips} clips, {total_secs:.1f}s -> "
+            f"~${selected_base_usd:.2f} USD base (~${selected_headroom_usd:.2f} USD w/ +15% reroll headroom)"
+        )
+    print("Note: Video billing uses GEMINI_API_KEY (Google AI Studio / GCP); check `gemini-api whoami`.")
+
+
 def compute_psnr(img_a_path: Path, img_b_path: Path) -> float:
     im_a = Image.open(img_a_path).convert("RGB")
     im_b = Image.open(img_b_path).convert("RGB")
@@ -596,18 +715,30 @@ def run_dual_conditioned_with_gate(
 
 
 def run_pipeline(args: argparse.Namespace) -> None:
+    spec_path = Path(args.spec).resolve()
+    spec = load_spec(spec_path, args.arch)
+    include_mobile = False if args.no_mobile else bool(spec.get("mobile", True))
+
+    if args.estimate_only:
+        print_cost_estimate(
+            spec=spec,
+            include_mobile=include_mobile,
+            desktop_res=args.desktop_res,
+            mobile_res=args.mobile_res,
+            default_dive_dur=args.dive_duration,
+            default_conn_dur=args.conn_duration,
+        )
+        return
+
     gemini_bin = resolve_binary(args.gemini_bin, "GEMINI_API_BIN", ["gemini-api", "gemini-api.exe"], default_gemini_candidates())
     ffmpeg_bin = resolve_binary(args.ffmpeg_bin, "FFMPEG_BIN", ["ffmpeg", "ffmpeg.exe"], [])
     ffprobe_bin = resolve_binary(args.ffprobe_bin, "FFPROBE_BIN", ["ffprobe", "ffprobe.exe"], [])
 
-    spec_path = Path(args.spec).resolve()
     work_dir = Path(args.work_dir).resolve()
-    spec = load_spec(spec_path, args.arch)
     arch = spec["architecture"]
     scenes = spec["scenes"]
     connectors = spec["connectors"]
     n_scenes = len(scenes)
-    include_mobile = False if args.no_mobile else bool(spec.get("mobile", True))
 
     stills_norm_dir = work_dir / "stills_norm"
     stills_i2v_dir = work_dir / "stills_i2v"
@@ -884,6 +1015,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--gemini-bin", help="Explicit path to gemini-api CLI")
     p.add_argument("--ffmpeg-bin", help="Explicit path to ffmpeg")
     p.add_argument("--ffprobe-bin", help="Explicit path to ffprobe")
+    p.add_argument("--estimate-only", action="store_true", help="Print exact clip counts, seconds, and AI Studio cost estimate without calling gemini-api or touching disk")
     p.add_argument("--force", action="store_true", help="Re-generate clips even if valid outputs exist")
     return p
 

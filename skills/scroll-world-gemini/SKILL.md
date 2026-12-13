@@ -40,7 +40,8 @@ Produces a high-resolution landing page where **scroll drives a pre-rendered cam
    - **Inside Google Antigravity (default):** Prefer the native `image-generator` subagent (`invoke_subagent` with `TypeName: "image-generator"`), which uses built-in Nano Banana 3 quota.
    - **Important `/swarm` rule in Antigravity:** Swarm workers do not have access to `invoke_subagent`. In a `/swarm`, have the `director` worker write `pipeline/scroll_world_spec.json`, then have the **Coordinator** invoke `image-generator` in parallel for all stills (`16:9` + `9:16`) and pass the saved paths on the board to the video/GPU worker!
    - **Outside Antigravity / CI / explicit `2K`–`4K` CLI control:** Use `gemini-api image "<prompt>" --aspect-ratio 16:9 --image-size 2K --out still_0.png`.
-2. **`gemini-api` CLI (video chain):**
+2. **`gemini-api` CLI (video chain — paid AI Studio billing):**
+   - Run `gemini-api whoami` before any paid video call and tell the user clearly: **`gemini-api video` (`gemini-omni-1.2-flash`) bills against Google AI Studio / GCP (`GEMINI_API_KEY`), NOT Antigravity's integrated quota** (whereas `image-generator` stills use Antigravity's integrated Nano Banana 3 quota at `$0` AI Studio).
    - Verify `gemini-api --help` and `gemini-api video --help` on `$PATH`. Model default: `gemini-omni-1.2-flash` (`1080p` with automatic `720p` negotiation fallback built into `scripts/world_chain.py`).
 3. **`colab-cli` (`colab` / `colab.exe`) for GPU Mastering:**
    - Verify `colab --help`. `scripts/colab_gpu_master.py` uses an isolated `--config` session file, uploads a single `.tar` bundle to a `T4` (fallback `L4`) GPU VM, streams progress, downloads `mastered_bundle.tar`, verifies every file's resolution/codec/`PSNR >= 40 dB`, and stops the Colab VM automatically.
@@ -74,7 +75,31 @@ If the user gives you an existing webpage or script ("use this page as the scrip
 3. **Palette & Visual Style Preamble:**
    - Capture 4–6 named hexes (one unified background `--sw-bg` + per-scene `--sw-accent`s) and lock a **byte-identical style preamble** reused across every scene prompt.
 4. **Mobile Native `9:16` Portrait Chain:**
-   - Ask whether to render **Desktop + Native `9:16` Mobile** (recommended whenever mobile UX matters: composes dedicated vertical frames with ~22% top and ~34% bottom clean safe-zones so mobile glass cards never cover the 3D subject) or **Desktop `16:9` only** (faster/half the video generations; the scrub engine still degrades gracefully on phones).
+   - Ask whether to render **Desktop + Native `9:16` Mobile** (recommended whenever mobile UX matters: composes dedicated vertical frames with ~22% top and ~34% bottom clean safe-zones so mobile glass cards never cover the 3D subject) or **Desktop `16:9` only** (cuts video generation spend by **50%**; the scrub engine still degrades gracefully on phones).
+5. **Budget & Cost Tier — ALWAYS ask and estimate before generating any video (Free vs. Paid):**
+   **Never invoke `gemini-api video` until the user explicitly chooses Free vs. Paid and approves the estimated cost for their `N` scenes, architecture, durations, and mobile choice.**
+   - **Present the 4 paths clearly:**
+     - **Free Option A — `$0` AI Studio (2K Retina Stills Gallery + Optional 3D/WebGL):** Generates all `N` desktop (`16:9`) + optional `N` mobile (`9:16`) stills via Antigravity `image-generator` (integrated quota), sets `"mode": "still"` (`clip: null`) on every scene (zero video calls), and pairs crisp 2K cross-dissolves / CSS Ken Burns (or real-time Blender/Three.js 3D) with the scrub engine. **Cost: `$0.00` AI Studio.**
+     - **Free Option B — `$0` AI Studio via Colab GPU Open-Weights Video:** Uses the same `$0` Nano Banana 3 stills, then renders transitions on a Google Colab L4/A100 GPU with open-weights FLF2V models (e.g. Wan 2.1/2.2 FLF2V or LTX-Video at `480p`–`720p`) + `colab_gpu_master.py`. **Cost: `$0.00` AI Studio** (consumes Colab compute units; slower `~30–60+ min` and softer fine-mechanical detail than Omni 1.2).
+     - **Economy Paid — AI Studio `gemini-omni-1.2-flash` at `720p` (`~$0.070/s`) + Colab T4 Upscale to `1080p`:** Cuts AI Studio video cost by **~33%** vs `1080p` (or `360p` previz at `~$0.023/s`, **~78%** cheaper), and **50%** further if Desktop-only (`--no-mobile`). Colab T4 CAS sharpening + optical-flow seam lock still outputs crisp `1920×1080` masters.
+     - **Flagship Paid — AI Studio `gemini-omni-1.2-flash` at native `1080p` (`~$0.104/s`) + Colab T4 Mastering *(Highest Fidelity)*:** Native `1920×1080` + `1080×1920` renders, fastest (`~4–8 min` parallel), sharpest optical/mechanical continuity.
+   - **Official `gemini-omni-1.2-flash` output rates (`$12.00 / 1M` video output tokens, plus negligible `$1.50 / 1M` input tokens):**
+     | Tier | Resolution | Output Rate | Approx. Cost / sec |
+     |---|---|---|---|
+     | Previz | `360p` | `1,931 tok/s` | `~$0.023 / s` |
+     | Economy | `720p` | `5,792 tok/s` | `~$0.070 / s` |
+     | Flagship (default) | `1080p` | `8,688 tok/s` | `~$0.104 / s` |
+     | Ultra | `4k` | `17,376 tok/s` | `~$0.209 / s` |
+   - **Compute and present the exact upfront estimate:**
+     ```text
+     total_video_seconds = (sum(active_dive_durations) + sum(arch_B_connector_durations)) * (2 if mobile else 1)
+     base_usd = total_video_seconds * rate_per_sec   (+ 15% reroll headroom)
+     ```
+     Once `pipeline/scroll_world_spec.json` is drafted, run:
+     ```bash
+     python scripts/world_chain.py --spec pipeline/scroll_world_spec.json --estimate-only
+     ```
+     Share the output (clips, seconds, Free `$0` vs. Economy `720p` vs. Flagship `1080p`, Desktop-only vs. Desktop+Mobile, plus `+15%` headroom) with the user and wait for confirmation before launching video generation.
 
 ---
 
@@ -95,8 +120,10 @@ Write a single `scroll_world_spec.json` driving the entire pipeline (schema in `
 
 **The Golden Seam Law:** Every seam between two video clips must share the **ACTUAL RENDERED BOUNDARY PIXELS** extracted via `ffmpeg` (`select=eq(n\,0)` and `select=eq(n\,N-1)`), never raw unrendered stills where an intermediate clip already exists.
 
-Run `scripts/world_chain.py` (supports `--arch B|C|A|A2`, `--workers 3..4`, automatic `1080p -> 720p` fallback negotiation, idempotency/resume, and automatic raw-PSNR quality gate with reroll on `<17.5 dB` outlier drift):
+Run `scripts/world_chain.py` (supports `--arch B|C|A|A2`, `--workers 3..4`, `--estimate-only` preflight costing, automatic `1080p -> 720p` fallback negotiation, idempotency/resume, and automatic raw-PSNR quality gate with reroll on `<17.5 dB` outlier drift):
 
+- **Free Option A (`"mode": "still"` on all scenes):** Skip `gemini-api video` completely; run `--phase normalize` (or export 2K `.webp` posters directly) for `$0.00` AI Studio spend.
+- **Economy Paid (`720p` or `360p` previz):** Pass `--desktop-res 720p --mobile-res 720p` (or `360p`) to `scripts/world_chain.py`, then let `scripts/colab_gpu_master.py` CAS-sharpen and upscale to `1920×1080` / `720×1280`.
 - **In Architecture `B` (Dives + Connectors):**
   1. Normalizes stills to exact `2560×1440` (`16:9`) and `1080×1920` (`9:16`) masters (`1920×1080` / `1080×1920` I2V inputs) without stretching.
   2. Renders active scene dives (`dive_0 .. dive_{N-1}`) in parallel using each scene's own `"duration"` (`"4s"`..`"10s"`, default `"6s"`), while skipping any scene marked `"mode": "still"` (`"dive": false`).

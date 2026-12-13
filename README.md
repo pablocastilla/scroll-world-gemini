@@ -144,8 +144,17 @@ scroll-world-gemini/
 
 Once your agent authors `pipeline/scroll_world_spec.json` and generates the Nano Banana 3 stills:
 
+### Cost & Budget Control (Free `$0` vs. Paid)
+
+Before spending any AI Studio balance, the skill asks whether you want a **Free (`$0` AI Studio)** path (Antigravity `image-generator` 2K stills-only gallery or Colab open-weights FLF2V) or a **Paid AI Studio** video chain (`720p` Economy `~$0.070/s` upscaled on Colab T4, or `1080p` Flagship `~$0.104/s`), and prints an exact USD estimate:
+
 ```bash
-# 1. Render the frame-locked 1080p video chain (16:9 desktop + 9:16 mobile)
+# 0. Preview exact clip count, seconds, and Free vs. Paid USD estimate (no API calls)
+python skills/scroll-world-gemini/scripts/world_chain.py \
+  --spec pipeline/scroll_world_spec.json \
+  --estimate-only
+
+# 1. Render the frame-locked 1080p video chain (or add --desktop-res 720p --mobile-res 720p for Economy)
 python skills/scroll-world-gemini/scripts/world_chain.py \
   --spec pipeline/scroll_world_spec.json \
   --stills-map stills_map.json \

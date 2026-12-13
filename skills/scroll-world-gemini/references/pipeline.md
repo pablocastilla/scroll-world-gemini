@@ -119,9 +119,25 @@ python scripts/world_chain.py \
 ```
 
 Key features built into `world_chain.py`:
+- **Zero-spend cost estimator (`--estimate-only`):** Prints exact clip counts, total video seconds, and a Free (`$0`) vs. Paid (`360p`/`720p`/`1080p`/`4k`) USD breakdown before calling `gemini-api`.
 - **Idempotent resume:** Skips any already-valid `.mp4` clip so interrupted runs resume cleanly without re-spending quota.
 - **Automatic `1080p -> 720p` negotiation:** Requests native `1080p` (`1920×1080` and `1080×1920`) from `gemini-omni-1.2-flash` and automatically falls back without burning a retry if an endpoint tier restricts resolution.
 - **Exact `select=eq(n\,N-1)` frame extraction + `<17.5 dB` outlier reroll:** Automatically measures raw endpoint PSNR on every dual-conditioned clip and rerolls once if an outlier generation drifted.
+
+### Cost Estimation & Budget Tiers (`--estimate-only`)
+
+Run this before generating any video clips (requires zero stills and zero `gemini-api` calls):
+
+```bash
+# Full Desktop + Mobile estimate at default 1080p (plus 360p/720p/4k & Free $0 comparison)
+python scripts/world_chain.py --spec pipeline/scroll_world_spec.json --estimate-only
+
+# Economy Paid (720p upscaled to 1080p on Colab T4, Desktop-only = ~67% cheaper overall)
+python scripts/world_chain.py --spec pipeline/scroll_world_spec.json --desktop-res 720p --no-mobile --estimate-only
+```
+
+- **Free `$0` AI Studio paths:** Set `"mode": "still"` on all scenes (2K Nano Banana 3 gallery via Antigravity `image-generator` + `--phase normalize`, `$0` AI Studio), or render open-weights FLF2V transitions on a Colab L4/A100 GPU.
+- **Paid AI Studio (`gemini-omni-1.2-flash`, `$12.00 / 1M` video output tokens):** `360p` (`1,931 tok/s` ≈ `$0.023/s`), `720p` (`5,792 tok/s` ≈ `$0.070/s`, pass `--desktop-res 720p --mobile-res 720p`), `1080p` (`8,688 tok/s` ≈ `$0.104/s`), `4k` (`17,376 tok/s` ≈ `$0.209/s`). Input text/image tokens (`$1.50 / 1M`) add negligible overhead.
 
 ---
 
